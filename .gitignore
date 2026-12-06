@@ -1,0 +1,18 @@
+# 이 레포에는 아래 폴더만 포함 (kis-trader 등 다른 폴더는 제외)
+/*
+!/.gitignore
+!/README.md
+!/homebot/
+!/hostjobs/
+!/seafile/
+
+# 비밀값·런타임 데이터
+.env
+homebot/data/*
+!homebot/data/.gitkeep
+homebot/secrets/*
+!homebot/secrets/.gitkeep
+hostjobs/status/*
+!hostjobs/status/.gitkeep
+seafile/mysql/
+__pycache__/

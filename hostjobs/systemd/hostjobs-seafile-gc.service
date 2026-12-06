@@ -1,0 +1,10 @@
+[Unit]
+Description=Seafile 가비지 컬렉션 (homebot 알림용)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/ms/stacks/hostjobs/seafile-gc.sh
+Nice=10
+IOSchedulingClass=idle

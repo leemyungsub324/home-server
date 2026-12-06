@@ -1,0 +1,41 @@
+services:
+  homebot:
+    build: .
+    image: homebot:local
+    container_name: homebot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: Asia/Seoul
+      DATA_DIR: /app/data
+      SECRETS_DIR: /app/secrets
+      RAPL_ROOT: /host/powercap
+    # RAPL energy_uj 는 root 만 읽을 수 있음(0400) → 컨테이너는 root 로 돌리되 권한(capability)은 전부 제거
+    user: "0:0"
+    volumes:
+      - ./data:/app/data                 # SQLite (1분 샘플, 35일 보관) — 디스크 사용률도 여기서 측정
+      - ./secrets:/app/secrets           # Google credentials.json / token.json
+      # Docker 는 기본으로 /sys/devices/virtual/powercap 을 가려두므로 읽기 전용으로 따로 연결
+      - /sys/devices/virtual/powercap:/host/powercap:ro
+      # 컨테이너 상태 조회용 (GET 만 사용). 원치 않으면 이 줄을 지우면 컨테이너 항목만 빠짐
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # 데이터 HDD 사용률 + hostjobs(SMART 점검·Seafile 정리) 결과 — 둘 다 읽기 전용
+      - /srv/data:/host/data:ro
+      - ../hostjobs/status:/host/hostjobs:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    # 외부로 열리는 포트 없음 (텔레그램 long polling)
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

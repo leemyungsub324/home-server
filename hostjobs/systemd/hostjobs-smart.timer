@@ -1,0 +1,10 @@
+[Unit]
+Description=매일 HDD SMART 점검
+
+[Timer]
+OnCalendar=*-*-* 06:30:00
+OnBootSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

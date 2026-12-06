@@ -1,0 +1,9 @@
+[Unit]
+Description=매주 일요일 04:00 Seafile 정리
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

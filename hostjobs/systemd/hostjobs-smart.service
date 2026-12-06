@@ -1,0 +1,6 @@
+[Unit]
+Description=HDD SMART 상태 점검 (homebot 알림용)
+
+[Service]
+Type=oneshot
+ExecStart=/home/ms/stacks/hostjobs/smart-check.sh
