@@ -11,8 +11,7 @@ OLD="$(grep -oP '^SEAFILE_SERVER_HOSTNAME=\K.*' .env)"
 echo "Seafile 주소: $OLD -> $NEW"
 
 sed -i "s#^SEAFILE_SERVER_HOSTNAME=.*#SEAFILE_SERVER_HOSTNAME=$NEW#" .env
-sed -i "s#^SEAFILE_SERVER_HOSTNAME=.*#SEAFILE_SERVER_HOSTNAME=$NEW#" .env.example
-sed -i "s#https://[A-Za-z0-9.-]*\.ts\.net#https://$NEW#g" compose.yaml ../README.md
+# .env.example·compose.yaml·README 는 공개 저장소라 실제 주소를 쓰지 않는다 (예시 주소 유지)
 # seahub_settings.py 는 컨테이너가 처음 만들 때만 .env 를 반영하므로 직접 고친다
 docker exec seafile sed -i -E \
   -e "s#^SERVICE_URL = .*#SERVICE_URL = \"https://$NEW\"#" \
