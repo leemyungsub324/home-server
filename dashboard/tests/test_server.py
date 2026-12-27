@@ -76,6 +76,17 @@ def test_lockout_blocks_even_correct_password(tmp_path):
     run(tmp_path, s)
 
 
+def test_serves_only_web_files(tmp_path):
+    async def s(c, login, clock):
+        for path in ("/", "/app.js", "/style.css"):
+            r = await c.get(path)
+            assert r.status == 200 and r.headers["X-Frame-Options"] == "DENY"
+        for path in ("/server.py", "/.env", "/web/app.js"):
+            assert (await c.get(path)).status == 404
+
+    run(tmp_path, s)
+
+
 def test_cors_bad_body_and_no_order_routes(tmp_path):
     async def s(c, login, clock):
         r = await c.options("/api/data")

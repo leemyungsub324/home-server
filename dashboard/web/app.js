@@ -3,8 +3,11 @@ const $ = (id) => document.getElementById(id);
 let token = sessionStorage.getItem("token"), timer = null;
 // 서버 주소는 공개 저장소에 적지 않고, 이 브라우저에만 저장한다. 내 Tailscale 주소 형식만 받는다.
 const API_FORMAT = /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:10000$/;
-let apiUrl = localStorage.getItem("apiUrl") || "";
+// 홈서버에서 직접 연 화면이면 접속한 주소가 곧 서버 주소다. 입력 칸은 숨긴다.
+const direct = API_FORMAT.test(location.origin);
+let apiUrl = direct ? location.origin : localStorage.getItem("apiUrl") || "";
 $("api").value = apiUrl;
+$("api-row").hidden = direct;
 if (!apiUrl) token = null;   // 주소 없이 남은 로그인 정보는 쓰지 않는다
 
 const won = (v) => Math.round(v).toLocaleString("ko-KR") + "원";
