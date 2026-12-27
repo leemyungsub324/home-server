@@ -25,14 +25,14 @@ services:
       - ../dashboard/state:/host/dashboard:ro   # 대시보드 로그인 잠금 알림
     read_only: true
     tmpfs:
-      - /tmp:size=16m
+      - /tmp:size=256m          # 인쇄할 파일 변환용 (쓸 때만 메모리를 차지)
     cap_drop:
       - ALL
     cap_add:
       - DAC_OVERRIDE
     security_opt:
       - no-new-privileges:true
-    mem_limit: 256m
+    mem_limit: 768m
     pids_limit: 64
     # 외부로 열리는 포트 없음 (텔레그램 long polling)
     logging:
