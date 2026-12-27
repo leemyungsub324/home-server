@@ -1,0 +1,32 @@
+services:
+  dashboard:
+    build:
+      context: .
+      target: runtime
+    image: dashboard:local
+    container_name: dashboard
+    restart: unless-stopped
+    env_file: .env        # PASSWORD_HASH, TOTP_SECRET 만 (setup.py 가 만듦)
+    environment:
+      ALLOWED_ORIGIN: https://leemyungsub324.github.io
+    ports:
+      - "127.0.0.1:8090:8090"   # 밖에서는 Tailscale Funnel 을 통해서만 접근
+    volumes:
+      # 공개용 JSON 이 있는 폴더만 읽기 전용으로. 키·토큰이 있는 상위 폴더는 연결하지 않는다
+      - ../homebot/data/public:/data/server:ro
+      - ../kis-trader/data/public:/data/trading:ro
+      - ./state:/state
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

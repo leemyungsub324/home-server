@@ -161,7 +161,7 @@ async def morning_brief(g: Google, llm: LLM, mon: SysMon, now: datetime, offday:
     s = hoststat.smart(CFG.hostjobs_dir)
     hd = hoststat.disk(CFG.data_disk_path)
     hdd = f"💽 HDD {hd[2]:.0f}% 사용 · " if hd else "💽 "
-    srv += f"\n{hdd}{hoststat.smart_line(s)}\n   {hoststat.gc_line(hoststat.gc(CFG.hostjobs_dir))}"
+    srv += f"\n{hdd}{hoststat.smart_line(s)}"
     wtxt = ok(w) if isinstance(w, BaseException) else weather_block(w)
     part1 = "\n\n".join(x for x in (title, wtxt, ok(cal)) if x)
     part2 = "\n\n".join(x for x in (ok(mk), ok(ml), srv) if x)

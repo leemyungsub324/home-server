@@ -9,7 +9,7 @@
 | 이상 발생 시 | 즉시 경보: CPU 온도, RAM 5분 평균, 디스크, `kis-trader` 컨테이너 중단 (같은 경보는 1시간에 1번) |
 | 평일 08:00 / 주말·공휴일 10:00 | 아침 브리핑: 서울 날씨·미세먼지, 미국·국내 지수·환율·VIX·관심종목, 증시 뉴스(Claude 요약), 간밤 메일, 오늘 일정과 7일 일정(겹침 경고), 전력 사용(1시간/1일/1주 Wh·평균 W, 월 요금 추정) |
 
-명령어: `/brief` `/status` `/power` `/disk` `/weather` `/market` `/today` `/mail` `/hourly on|off` `/id`
+명령어: `/brief` `/status` `/power` `/disk` `/printer` `/weather` `/market` `/today` `/mail` `/hourly on|off` `/id`
 
 ## 설치 순서
 
@@ -42,6 +42,14 @@ docker compose logs -f
 
 권한은 `gmail.readonly`, `calendar.readonly` 만 요청합니다(읽기 전용).
 
+## 3D 프린터 (FlashForge AD5M, 선택)
+
+`.env` 의 `AD5M_HOST` `AD5M_SERIAL` `AD5M_CHECK_CODE` 를 채우면 `/printer` 로 상태를 보고, 30초마다 확인해 출력 완료·취소·일시정지·오류를 알립니다. 조회만 하며 출력 명령은 보내지 않습니다.
+
+- 펌웨어 커뮤니티 문서 기준 비공식 API 입니다. 펌웨어를 올리면 체크 코드가 바뀌거나 동작이 달라질 수 있습니다.
+- 서버와 프린터가 다른 공유기에 있으면, 서버의 Wi-Fi 를 프린터 쪽 공유기에도 연결합니다 (`nmcli device wifi connect`).
+- 프린터의 핫스팟이 켜져 있으면 서버에서 닿지 않을 수 있습니다.
+
 ## 문제 해결
 
 - **RAPL 읽기 실패**: `ls /sys/devices/virtual/powercap/intel-rapl` 로 경로가 있는지 확인합니다. 그래도 안 되면 compose 의 `cap_drop: [ALL]` 을 지우고 다시 시도해 보세요.
@@ -49,15 +57,14 @@ docker compose logs -f
 - **날씨 오류 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`**: 활용신청 승인 후 키가 동작하기까지 1~2시간 걸릴 수 있습니다. **Decoding** 키를 넣었는지도 확인하세요.
 - **미세먼지가 안 나옴**: 에어코리아 "대기오염정보" 서비스를 따로 활용신청해야 합니다. 키는 같은 것을 씁니다.
 
-## 데이터 HDD 점검·Seafile 정리 연동
+## 데이터 HDD 점검 연동
 
 `../hostjobs` 의 systemd 타이머가 root 로 작업하고 결과 JSON 만 남기면, 봇은 그것을 읽기 전용으로 읽습니다(봇 권한은 그대로).
 
 | 언제 | 무엇을 |
 |---|---|
 | 매일 06:30 (부팅 5분 후에도) | HDD SMART 점검 → `hostjobs/status/smart.json` |
-| 매주 일 04:00 | Seafile GC → `hostjobs/status/seafile-gc.json`, 로그는 `seafile-gc.log` |
 
-- 경보: SMART 실패, 재할당·대기·복구불가 섹터 발생/증가, 점검 48시간 이상 중단, GC 실패(값이 바뀔 때 1번), HDD 온도 `ALERT_HDD_TEMP`(기본 55°C)·HDD 사용률 `ALERT_DISK_PCT` 초과(1시간에 1번)
-- 매시 리포트에 HDD 사용률, 아침 브리핑에 SMART·정리 결과 한 줄, `/disk` 로 상세 조회
+- 경보: SMART 실패, 재할당·대기·복구불가 섹터 발생/증가, 점검 48시간 이상 중단, HDD 온도 `ALERT_HDD_TEMP`(기본 55°C)·HDD 사용률 `ALERT_DISK_PCT` 초과(1시간에 1번)
+- 매시 리포트에 HDD 사용률, 아침 브리핑에 SMART 결과 한 줄, `/disk` 로 상세 조회
 - 설치: `sudo bash ../hostjobs/install.sh`
