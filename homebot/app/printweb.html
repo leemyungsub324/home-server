@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>집 프린터</title>
+<style>
+:root { color-scheme: light dark; --line: #8886; --muted: #888; --accent: #2f6fdb; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 1040px; padding: 16px; }
+h1 { font-size: 1.3rem; margin: 0; } h2 { font-size: 1.05rem; margin: 28px 0 8px; }
+#status { white-space: pre-line; color: var(--muted); margin: 4px 0 12px; }
+main { display: grid; gap: 16px; }
+@media (min-width: 760px) { main { grid-template-columns: 1fr 340px; align-items: start; } }
+@media (max-width: 759px) { #previewbox { order: 2; } }
+#previewbox { border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-height: 240px; max-height: 85vh; overflow: auto; }
+#sheets { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+figure { margin: 0; text-align: center; color: var(--muted); }
+figure img { display: block; max-width: 220px; max-height: 310px; background: #fff; box-shadow: 0 1px 6px #0006; }
+#count { text-align: center; margin: 0 0 10px; color: var(--muted); }
+form { display: grid; gap: 10px; }
+label.row { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; }
+label.check { display: flex; gap: 8px; align-items: center; padding-left: 100px; }
+input, select, button { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid var(--line); width: 100%; }
+input[type=checkbox] { width: auto; }
+input[type=file] { border-style: dashed; padding: 14px; }
+button { cursor: pointer; }
+#go { background: var(--accent); border: 0; color: #fff; padding: 14px; }
+button:disabled { opacity: .5; cursor: default; }
+#message { margin: 0; white-space: pre-line; }
+table { width: 100%; border-collapse: collapse; }
+td { border-bottom: 1px solid var(--line); padding: 8px 6px; vertical-align: top; }
+td:last-child { width: 1%; white-space: nowrap; }
+td small { display: block; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>집 프린터</h1>
+<p id="status">상태 확인 중…</p>
+<main>
+  <section id="previewbox">
+    <p id="count">파일을 고르면 미리보기가 나옵니다</p>
+    <div id="sheets"></div>
+  </section>
+  <form id="form">
+    <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png" multiple aria-label="인쇄할 파일 (여러 개 가능)">
+    <label class="row">매수<input name="copies" type="number" min="1" max="99" value="1" inputmode="numeric"></label>
+    <label class="check"><input name="collate" type="checkbox" checked>한 부씩 인쇄</label>
+    <label class="row">쪽<select id="pagesel">
+      <option value="all">전체</option><option value="odd">홀수 쪽</option><option value="even">짝수 쪽</option><option value="custom">직접 입력</option></select></label>
+    <label class="row" id="rangerow" hidden>범위<input id="range" placeholder="예: 1-3, 5, 8-"></label>
+    <label class="row">색<select name="color"><option value="color">컬러</option><option value="gray">흑백</option></select></label>
+    <label class="row">양면<select name="duplex">
+      <option value="one">단면</option><option value="long">양면 (긴 변 넘김)</option><option value="short">양면 (짧은 변 넘김)</option></select></label>
+    <label class="row">용지 크기<select name="paper"></select></label>
+    <label class="row">용지 종류<select name="media"></select></label>
+    <label class="row">방향<select name="orientation">
+      <option value="auto">자동</option><option value="portrait">세로</option><option value="landscape">가로</option></select></label>
+    <label class="row">모아찍기<select name="nup">
+      <option value="1">한 면에 1쪽</option><option value="2">2쪽</option><option value="4">4쪽</option><option value="6">6쪽</option><option value="9">9쪽</option><option value="16">16쪽</option></select></label>
+    <label class="check"><input name="border" type="checkbox">칸 테두리 그리기</label>
+    <label class="row">여백<select id="marginsel">
+      <option value="3">기본 (3mm)</option><option value="0">없음 (테두리 없이)</option><option value="10">넓게 (10mm)</option><option value="custom">직접 입력</option></select></label>
+    <label class="row" id="marginrow" hidden>여백 mm<input id="margin" type="number" min="0" max="40" value="5"></label>
+    <label class="row">배율<select name="scale">
+      <option value="fit">용지에 맞춤</option><option value="fill">채우기 (넘치면 잘림)</option><option value="actual">실제 크기</option><option value="custom">직접 입력</option></select></label>
+    <label class="row" id="percentrow" hidden>배율 %<input name="percent" type="number" min="10" max="400" value="100"></label>
+    <label class="row">품질<select name="quality">
+      <option value="draft">초안</option><option value="normal" selected>보통</option><option value="high">고품질 (10면까지)</option></select></label>
+    <label class="row">출력 순서<select name="order">
+      <option value="first-top">1쪽이 맨 위</option><option value="last-top">마지막 쪽이 맨 위</option></select></label>
+    <button id="go" disabled>인쇄</button>
+    <p id="message" role="status"></p>
+  </form>
+</main>
+<h2>인쇄 대기열 · 기록</h2>
+<table><tbody id="jobs"></tbody></table>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s), form = $("#form");
+let fileId = null, timer = null, turn = 0, jobTimer = null;
+
+function el(tag, text) { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; }
+async function call(url, options = {}) {
+  let r;
+  try { r = await fetch(url, { cache: "no-store", ...options, headers: { "X-Print": "1", ...options.headers } }); }
+  catch { throw new Error("서버에 연결하지 못했어요"); }
+  const d = await r.json().catch(() => ({ error: r.status === 413 ? "파일은 모두 합쳐 20MB 까지예요" : "서버 오류" }));
+  if (!r.ok) throw new Error(d.error);
+  return d;
+}
+const post = (url, body) => call(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+function settings() {
+  const f = form.elements, pages = $("#pagesel").value, margin = $("#marginsel").value;
+  return { id: fileId, copies: f.copies.value, collate: f.collate.checked, color: f.color.value, duplex: f.duplex.value,
+    paper: f.paper.value, media: f.media.value, orientation: f.orientation.value, nup: f.nup.value, border: f.border.checked,
+    scale: f.scale.value, percent: f.percent.value, quality: f.quality.value, order: f.order.value,
+    pages: pages === "custom" ? $("#range").value : pages, margin: margin === "custom" ? $("#margin").value : margin };
+}
+
+async function preview() {
+  if (!fileId) return;
+  const mine = ++turn;
+  $("#count").textContent = "미리보기 만드는 중…";
+  try {
+    const d = await post("api/preview", settings());
+    if (mine !== turn) return;
+    $("#sheets").replaceChildren(...d.images.map((src, i) => {
+      const fig = el("figure"), img = el("img");
+      img.src = src; img.alt = `${i + 1}면 미리보기`;
+      fig.append(img, el("figcaption", `${i + 1}면`));
+      return fig;
+    }));
+    $("#count").textContent = `${d.sides}면 · 종이 ${d.paper}장` + (d.sides > d.images.length ? ` (미리보기는 ${d.images.length}면까지)` : "");
+    $("#message").textContent = "";
+    $("#go").disabled = false;
+  } catch (e) {
+    if (mine !== turn) return;
+    $("#sheets").replaceChildren();
+    $("#count").textContent = "미리보기를 만들지 못했어요";
+    $("#message").textContent = e.message;
+    $("#go").disabled = true;
+  }
+}
+function later() {
+  $("#rangerow").hidden = $("#pagesel").value !== "custom";
+  $("#marginrow").hidden = $("#marginsel").value !== "custom";
+  $("#percentrow").hidden = form.elements.scale.value !== "custom";
+  clearTimeout(timer);
+  $("#go").disabled = true;
+  timer = setTimeout(preview, 500);
+}
+
+$("#file").addEventListener("change", async () => {
+  const files = [...$("#file").files];
+  fileId = null; $("#go").disabled = true; $("#sheets").replaceChildren(); turn++;
+  if (!files.length) return;
+  if (files.reduce((s, f) => s + f.size, 0) > 20 * 1024 * 1024) { $("#message").textContent = "파일은 모두 합쳐 20MB 까지예요"; return; }
+  const body = new FormData();
+  files.forEach((f) => body.append("file", f));
+  $("#count").textContent = "올리는 중…";
+  try {
+    fileId = (await call("api/upload", { method: "POST", body })).id;
+    preview();
+  } catch (e) { $("#count").textContent = "파일을 올리지 못했어요"; $("#message").textContent = e.message; }
+});
+form.addEventListener("input", (ev) => { if (ev.target.id !== "file") later(); });
+form.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!fileId) return;
+  $("#go").disabled = true;
+  try {
+    await post("api/print", settings());
+    $("#message").textContent = "대기열에 넣었어요. 아래에서 진행 상황을 확인하세요";
+    jobs();
+  } catch (e) { $("#message").textContent = e.message; }
+  $("#go").disabled = false;
+});
+
+const STATE = { waiting: "⏳", converting: "⚙️", printing: "🖨", done: "✅", failed: "⚠️", canceled: "⏹" };
+function action(label, url) {
+  const b = el("button", label);
+  b.type = "button";
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { await post(url, {}); } catch (e) { $("#message").textContent = e.message; }
+    jobs();
+  });
+  return b;
+}
+async function jobs() {
+  clearTimeout(jobTimer);
+  let busy = false;
+  try {
+    const list = (await call("api/jobs")).jobs;
+    $("#jobs").replaceChildren(...list.map((j) => {
+      const tr = el("tr"), name = el("td", j.name), state = el("td", `${STATE[j.state]} ${j.text}`), act = el("td");
+      const active = ["waiting", "converting", "printing"].includes(j.state);
+      busy = busy || active;
+      name.append(el("small", `${j.at} · ${j.info}`));
+      act.append(active ? action("취소", `api/jobs/${j.id}/cancel`) : action("다시 인쇄", `api/jobs/${j.id}/again`));
+      tr.append(name, state, act);
+      return tr;
+    }));
+    if (!list.length) $("#jobs").replaceChildren(el("tr", "아직 인쇄한 것이 없어요"));
+  } catch { /* 다음에 다시 */ }
+  jobTimer = setTimeout(jobs, busy ? 2000 : 10000);
+}
+
+function fill(select, map) {
+  if (!select.options.length) select.append(...Object.entries(map).map(([v, t]) => new Option(t, v)));
+}
+async function status() {
+  try {
+    const d = await call("api/status");
+    $("#status").textContent = d.text;
+    fill(form.elements.paper, d.papers);
+    fill(form.elements.media, d.media);
+  } catch (e) { $("#status").textContent = e.message; }
+}
+status();
+jobs();
+setInterval(status, 15000);
+</script>
+</body>
+</html>

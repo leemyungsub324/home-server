@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import struct
 from html import escape as e
 
@@ -46,7 +47,7 @@ def encode(op: int, operation: list[tuple], job: list[tuple] = ()) -> bytes:
             (URI, "printer-uri", f"ipp://{CFG.mfp_host}/ipp/print")]
     out = struct.pack(">HHI", 0x0200, op, 1) + bytes([OPERATION]) + b"".join(_attr(*a) for a in head + operation)
     if job:
-        out += bytes([JOB]) + b"".join(_attr(*a) for a in job)
+        out += bytes([JOB]) + b"".join(a if isinstance(a, bytes) else _attr(*a) for a in job)
     return out + bytes([END])
 
 
@@ -230,6 +231,21 @@ async def rasterize(pdf: str, out: str, color: bool, sides: str = "one-sided") -
     duplex = [] if sides == "one-sided" else ["-dDuplex", f"-dTumble={'true' if 'short' in sides else 'false'}"]
     await _gs(["-sDEVICE=pwgraster", "-r300", "-sPAPERSIZE=a4", "-dFIXEDMEDIA", "-dPDFFitPage",
                f"-dcupsColorSpace={19 if color else 18}", "-dcupsBitsPerColor=8", *duplex, f"-sOutputFile={out}", pdf])
+
+
+async def prepare(item: dict) -> tuple[str, str]:
+    """고른 설정대로 보낼 PDF 를 만든다. (파일, IPP sides)"""
+    ready = os.path.join(item["dir"], "ready.pdf")
+    if item["image"]:
+        await asyncio.to_thread(image_to_pdf, item["src"], ready, item["mode"])
+        return ready, "one-sided"
+    flat = os.path.join(item["dir"], "flat.pdf")
+    await flatten(item["src"], flat)
+    sides = "one-sided"
+    if item["duplex"] == "two" and item["pages"] > 1:      # 가로 문서는 짧은 변으로 넘긴다
+        sides = "two-sided-short-edge" if await asyncio.to_thread(is_landscape, flat) else "two-sided-long-edge"
+    await asyncio.to_thread(layout, flat, ready, item["mode"], sides)
+    return ready, sides
 
 
 # ───────────────────────── 인쇄 ─────────────────────────

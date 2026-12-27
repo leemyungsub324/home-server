@@ -51,21 +51,6 @@ FIELD = {"fit": "mode", "fill": "mode", "half": "mode", "quarter": "mode", "one"
          "color": "color", "gray": "color"}
 
 
-async def _prepare(item: dict) -> tuple[str, str]:
-    """고른 설정대로 보낼 PDF 를 만든다. (파일, IPP sides)"""
-    ready = os.path.join(item["dir"], "ready.pdf")
-    if item["image"]:
-        await asyncio.to_thread(mfp.image_to_pdf, item["src"], ready, item["mode"])
-        return ready, "one-sided"
-    flat = os.path.join(item["dir"], "flat.pdf")
-    await mfp.flatten(item["src"], flat)
-    sides = "one-sided"
-    if item["duplex"] == "two" and item["pages"] > 1:      # 가로 문서는 짧은 변으로 넘긴다
-        sides = "two-sided-short-edge" if await asyncio.to_thread(mfp.is_landscape, flat) else "two-sided-long-edge"
-    await asyncio.to_thread(mfp.layout, flat, ready, item["mode"], sides)
-    return ready, sides
-
-
 async def on_file(u: Update, c: ContextTypes.DEFAULT_TYPE) -> None:
     msg = u.effective_message
     if msg.photo:
@@ -135,7 +120,7 @@ async def on_button(u: Update, c: ContextTypes.DEFAULT_TYPE) -> None:
             await mfp.status()     # 꺼져 있으면 여기서 멈춘다 (대기열에 쌓지 않음)
             await q.edit_message_text("변환해서 보내는 중… ⏳")
             raster = os.path.join(item["dir"], "doc.pwg")
-            ready, sides = await _prepare(item)
+            ready, sides = await mfp.prepare(item)
             await mfp.rasterize(ready, raster, color, sides)
             job_id = await mfp.submit(raster, color, sides)
             os.remove(raster)
