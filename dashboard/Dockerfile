@@ -4,6 +4,7 @@ WORKDIR /app
 COPY api/requirements.txt ./
 RUN pip install -r requirements.txt
 COPY api/server.py ./
+COPY web ./web
 
 # docker build --target test dashboard
 FROM base AS test

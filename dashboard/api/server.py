@@ -23,6 +23,10 @@ log = logging.getLogger("dashboard")
 SESSION_SEC = 12 * 3600
 MAX_FAILS, FAIL_WINDOW, LOCK_SEC = 5, 900, 900
 MAX_SESSIONS = 20
+# 화면 파일. 컨테이너에서는 server.py 옆의 web/, 저장소에서는 ../web
+_HERE = os.path.dirname(os.path.abspath(__file__))
+WEB_DIR = next((d for d in (os.path.join(_HERE, "web"), os.path.join(_HERE, "..", "web")) if os.path.isdir(d)), "web")
+PAGES = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css"}
 
 
 def hash_password(password: str, salt: bytes) -> str:
@@ -122,6 +126,7 @@ def create_app(auth: Auth, origin: str, server_file: str, trading_file: str) -> 
             "Access-Control-Allow-Private-Network": "true",
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
             "Strict-Transport-Security": "max-age=31536000",
         })
         return resp
@@ -162,9 +167,13 @@ def create_app(auth: Auth, origin: str, server_file: str, trading_file: str) -> 
     async def preflight(request):
         return web.Response(status=204)
 
+    async def page(request):
+        return web.FileResponse(os.path.join(WEB_DIR, PAGES[request.path]))
+
     app = web.Application(middlewares=[headers], client_max_size=4096)
     app.add_routes([web.post("/api/login", login), web.get("/api/data", data),
-                    web.post("/api/logout", logout), web.options("/api/{tail:.*}", preflight)])
+                    web.post("/api/logout", logout), web.options("/api/{tail:.*}", preflight),
+                    *(web.get(path, page) for path in PAGES)])
     return app
 
 
