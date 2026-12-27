@@ -1,0 +1,18 @@
+:root { color-scheme: light dark; --line: #8884; --muted: #888; --up: #d63b3b; --down: #2f6fdb; }
+body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 860px; padding: 16px; }
+h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin: 28px 0 4px; }
+[hidden] { display: none !important; }
+form { max-width: 280px; margin: 10vh auto; display: grid; gap: 12px; }
+label { display: grid; gap: 4px; }
+input, button { font: inherit; padding: 8px; }
+header { display: flex; justify-content: space-between; align-items: center; }
+.meta { color: var(--muted); margin: 0 0 8px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.card small { color: var(--muted); display: block; }
+.card b { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+.up { color: var(--up); } .down { color: var(--down); } .warn, #login-error, #status { color: var(--up); }

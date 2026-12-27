@@ -5,6 +5,8 @@
 !/homebot/
 !/hostjobs/
 !/seafile/
+!/nextcloud/
+!/dashboard/
 
 # 비밀값·런타임 데이터
 .env
@@ -15,4 +17,8 @@ homebot/secrets/*
 hostjobs/status/*
 !hostjobs/status/.gitkeep
 seafile/mysql/
+nextcloud/db/
+nextcloud/html/
+dashboard/state/*
+!dashboard/state/.gitkeep
 __pycache__/

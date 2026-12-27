@@ -12,7 +12,7 @@ from telegram import BotCommand, Update
 from telegram.constants import ParseMode
 from telegram.ext import Application, CommandHandler, ContextTypes, filters
 
-from . import hoststat, report, weather
+from . import export, hoststat, printer, report, weather
 from .config import CFG
 from .google_svc import Google
 from .llm import LLM
@@ -27,7 +27,7 @@ KR_HOLIDAYS = holidays.country_holidays("KR")
 MON = SysMon(os.path.join(CFG.data_dir, "sysmon.sqlite3"), CFG.rapl_root, CFG.data_dir)
 GOOGLE = Google(CFG.secrets_dir, CFG.tz)
 LLM_ = LLM(CFG.anthropic_api_key, CFG.llm_model)
-STATE = {"hourly": CFG.hourly_report, "alerts": {}, "seen": set()}  # alerts: key -> 마지막 알림 시각, seen: 한 번만 알릴 키
+STATE = {"hourly": CFG.hourly_report, "alerts": {}, "seen": set(), "printer": None}  # alerts: key -> 마지막 알림 시각, seen: 한 번만 알릴 키
 ONLY_ME = filters.Chat(chat_id=CFG.chat_id)
 
 
@@ -53,6 +53,7 @@ async def job_sample(ctx: ContextTypes.DEFAULT_TYPE) -> None:
     used, total, pct = MON.disk()
     if pct >= CFG.alert_disk_pct:
         checks.append(("disk", f"💾 디스크 {pct:.0f}% 사용"))
+    cs = []
     try:
         from .dockerstat import list_containers
         cs = await list_containers(CFG.docker_socket) or []
@@ -63,6 +64,14 @@ async def job_sample(ctx: ContextTypes.DEFAULT_TYPE) -> None:
                 checks.append((f"ctr:{want}", f"🐳 {want} 컨테이너 이상: {c.status if c else '없음'}"))
     except Exception:  # noqa: BLE001
         pass
+    try:
+        await asyncio.to_thread(export.write, CFG.data_dir, CFG.hostjobs_dir, CFG.data_disk_path, MON, row, cs)
+    except Exception:  # noqa: BLE001
+        log.warning("대시보드용 상태 저장 실패", exc_info=True)
+    locked = export.login_locked_at(CFG.dashboard_alert_path)
+    if locked and f"dash:{locked}" not in STATE["seen"]:
+        STATE["seen"].add(f"dash:{locked}")
+        await send(ctx, f"🔐 대시보드 로그인 실패가 반복돼 {export.when(locked)} 에 잠갔어요. 본인이 아니라면 비밀번호를 바꾸세요")
     # 데이터 HDD: 사용률·온도는 1시간에 한 번, SMART 이상·정리 실패는 값이 바뀔 때만
     d = hoststat.disk(CFG.data_disk_path)
     if d and d[2] >= CFG.alert_disk_pct:
@@ -71,9 +80,6 @@ async def job_sample(ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if (t := hoststat.temp_problem(s, CFG.alert_hdd_temp)):
         checks.append(("hdd-temp", t))
     once = hoststat.problems(s)
-    g = hoststat.gc(CFG.hostjobs_dir)
-    if g.ok is False:
-        once.append((f"gc:{g.finished_at}", "🧹 Seafile 정리(GC) 실패 — hostjobs/status/seafile-gc.log 확인"))
     now = time.time()
     for key, msg in checks:
         if now - STATE["alerts"].get(key, 0) >= 3600:
@@ -83,6 +89,18 @@ async def job_sample(ctx: ContextTypes.DEFAULT_TYPE) -> None:
         if key not in STATE["seen"]:
             STATE["seen"].add(key)
             await send(ctx, f"🚨 <b>홈서버 경보</b>\n{msg}")
+
+
+async def job_printer(ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    cur = await printer.fetch()
+    try:
+        await asyncio.to_thread(printer.export, CFG.data_dir, cur)
+    except Exception:  # noqa: BLE001
+        log.warning("프린터 상태 저장 실패", exc_info=True)
+    for msg in printer.events(STATE["printer"], cur):
+        await send(ctx, msg)
+    if cur.get("online"):  # 연결이 끊긴 동안 끝난 출력도 다시 붙으면 알린다
+        STATE["printer"] = cur
 
 
 async def job_hourly(ctx: ContextTypes.DEFAULT_TYPE) -> None:
@@ -104,7 +122,8 @@ HELP = """🤖 <b>홈봇 명령어</b>
 /brief — 아침 브리핑 지금 받기
 /status — 서버 상태 (전력·CPU·RAM·컨테이너)
 /power — 24시간 시간대별 전력 그래프
-/disk — 데이터 HDD 상태 (SMART·Seafile 정리)
+/disk — 데이터 HDD 상태 (SMART·사용률)
+/printer — 3D 프린터 상태
 /weather — 날씨
 /market — 시장 지표·뉴스
 /today — 오늘·7일 일정
@@ -140,6 +159,13 @@ async def cmd_disk(u: Update, c: ContextTypes.DEFAULT_TYPE):
     await send(c, hoststat.block(CFG.hostjobs_dir, CFG.data_disk_path, report._bar))
 
 
+async def cmd_printer(u: Update, c: ContextTypes.DEFAULT_TYPE):
+    if not printer.enabled():
+        await u.effective_message.reply_text("3D 프린터 설정(AD5M_*)이 .env 에 없어요")
+        return
+    await send(c, printer.block(await printer.fetch()))
+
+
 async def cmd_weather(u: Update, c: ContextTypes.DEFAULT_TYPE):
     w = await weather.fetch(CFG.data_go_kr_key, CFG.lat, CFG.lon, CFG.air_station, datetime.now(CFG.tz))
     await send(c, report.weather_block(w))
@@ -172,6 +198,7 @@ async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 async def post_init(app: Application) -> None:
     await app.bot.set_my_commands([BotCommand(n, d) for n, d in [
         ("brief", "아침 브리핑"), ("status", "서버 상태"), ("power", "24시간 전력"), ("disk", "HDD 상태"),
+        ("printer", "3D 프린터 상태"),
         ("weather", "날씨"), ("market", "시장·뉴스"), ("today", "일정"), ("mail", "간밤 메일"),
         ("hourly", "매시 리포트 on/off"), ("help", "도움말")]])
     if CFG.chat_id:
@@ -190,13 +217,15 @@ def main() -> None:
         return
 
     for name, fn in [("start", cmd_help), ("help", cmd_help), ("brief", cmd_brief), ("status", cmd_status),
-                     ("power", cmd_power), ("disk", cmd_disk), ("weather", cmd_weather), ("market", cmd_market),
+                     ("power", cmd_power), ("disk", cmd_disk), ("printer", cmd_printer), ("weather", cmd_weather), ("market", cmd_market),
                      ("today", cmd_today), ("week", cmd_today), ("mail", cmd_mail), ("hourly", cmd_hourly)]:
         app.add_handler(CommandHandler(name, fn, filters=ONLY_ME))
     app.add_error_handler(on_error)
 
     jq = app.job_queue
     jq.run_repeating(job_sample, interval=60, first=5, name="sample")
+    if printer.enabled():
+        jq.run_repeating(job_printer, interval=30, first=8, name="printer")
     now = datetime.now(CFG.tz)
     next_hour = (now + timedelta(hours=1)).replace(minute=0, second=5, microsecond=0)
     jq.run_repeating(job_hourly, interval=3600, first=next_hour, name="hourly")

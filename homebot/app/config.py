@@ -56,6 +56,11 @@ class Config:
     google_enabled: bool = _bool("GOOGLE_ENABLED", True)
     mail_since_hour: int = int(_env("MAIL_SINCE_HOUR", "21"))  # 전날 몇 시 이후 메일을 '간밤'으로 볼지
 
+    # 3D 프린터 FlashForge AD5M (선택) — 셋 다 있으면 상태 조회·알림
+    ad5m_host: str = _env("AD5M_HOST")
+    ad5m_serial: str = _env("AD5M_SERIAL")
+    ad5m_check_code: str = _env("AD5M_CHECK_CODE")
+
     # 서버 모니터링
     rapl_root: str = _env("RAPL_ROOT", "/host/powercap")
     kwh_price: float = float(_env("KWH_PRICE", "150"))  # 원/kWh (추정용)
@@ -69,9 +74,11 @@ class Config:
     alert_mem_pct: float = float(_env("ALERT_MEM_PCT", "92"))
     alert_disk_pct: float = float(_env("ALERT_DISK_PCT", "90"))
 
-    # 데이터 HDD·hostjobs (호스트 타이머가 남긴 SMART·Seafile 정리 결과를 읽기 전용으로 읽음)
+    # 데이터 HDD·hostjobs (호스트 타이머가 남긴 SMART 결과를 읽기 전용으로 읽음)
     hostjobs_dir: str = _env("HOSTJOBS_DIR", "/host/hostjobs")
     data_disk_path: str = _env("DATA_DISK_PATH", "/host/data")
+    # 대시보드가 로그인 잠금을 걸면 남기는 파일 (텔레그램 알림용)
+    dashboard_alert_path: str = _env("DASHBOARD_ALERT_PATH", "/host/dashboard/alerts.json")
     alert_hdd_temp: float = float(_env("ALERT_HDD_TEMP", "55"))
 
 

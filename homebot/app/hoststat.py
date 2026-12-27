@@ -1,4 +1,4 @@
-"""호스트 작업(hostjobs) 결과 읽기: HDD SMART 점검·Seafile 정리.
+"""호스트 작업(hostjobs) 결과 읽기: HDD SMART 점검.
 
 호스트의 systemd 타이머가 root 로 작업을 돌리고 JSON 을 남기면, 봇은 읽기 전용으로 읽기만 한다.
 (봇 컨테이너에 디스크·Docker 쓰기 권한을 주지 않기 위함)
@@ -32,21 +32,6 @@ class Smart:
         return None if self.checked_at is None else (time.time() - self.checked_at) / 3600
 
 
-@dataclass
-class GC:
-    finished_at: int | None = None
-    ok: bool | None = None
-    bytes_before: int | None = None
-    bytes_after: int | None = None
-    error: str | None = None
-
-    @property
-    def freed(self) -> int | None:
-        if self.bytes_before is None or self.bytes_after is None:
-            return None
-        return max(0, self.bytes_before - self.bytes_after)
-
-
 def _load(path: str) -> tuple[dict | None, str | None]:
     try:
         with open(path, encoding="utf-8") as f:
@@ -66,13 +51,6 @@ def smart(status_dir: str) -> Smart:
     if s.passed is None:
         s.error = "; ".join(m for m in d.get("messages") or [] if m) or "SMART 정보를 읽지 못함"
     return s
-
-
-def gc(status_dir: str) -> GC:
-    d, err = _load(os.path.join(status_dir, "seafile-gc.json"))
-    if d is None:
-        return GC(error=err)
-    return GC(**{k: v for k, v in d.items() if k in GC.__dataclass_fields__})
 
 
 def disk(path: str) -> tuple[float, float, float] | None:
@@ -107,12 +85,6 @@ def temp_problem(s: Smart, temp_limit: float) -> str | None:
     return None
 
 
-def _gb(b: int | None) -> str:
-    if b is None:
-        return "-"
-    return f"{b / 1e9:.1f} GB" if b >= 1e8 else f"{b / 1e6:.0f} MB"
-
-
 def _when(ts: int | None) -> str:
     if ts is None:
         return "-"
@@ -133,16 +105,9 @@ def smart_line(s: Smart) -> str:
     return " · ".join(parts)
 
 
-def gc_line(g: GC) -> str:
-    if g.finished_at is None:
-        return f"Seafile 정리 {e(g.error or '-')}"
-    state = "✅" if g.ok else "❌ 실패"
-    return f"Seafile 정리 {state} {_when(g.finished_at)} · {_gb(g.freed)} 반환 · 저장소 {_gb(g.bytes_after)}"
-
-
 def block(status_dir: str, data_path: str, bar) -> str:
     """/disk 명령용 상세 블록."""
-    s, g, d = smart(status_dir), gc(status_dir), disk(data_path)
+    s, d = smart(status_dir), disk(data_path)
     lines = ["💽 <b>데이터 HDD</b>"]
     if d:
         used, total, pct = d
@@ -156,5 +121,4 @@ def block(status_dir: str, data_path: str, bar) -> str:
         if s.last_selftest:
             lines.append(f"   마지막 자가진단: {e(s.last_selftest)}")
         lines.append(f"   점검 {_when(s.checked_at)} · {e(s.model or '')}")
-    lines.append("   " + gc_line(g))
     return "\n".join(lines)
