@@ -27,6 +27,8 @@ class Config:
     # Telegram
     bot_token: str = _env("TELEGRAM_BOT_TOKEN")
     chat_id: int = int(_env("TELEGRAM_CHAT_ID", "0") or 0)
+    # 명령·인쇄를 함께 쓸 가족의 chat_id (쉼표로 구분). 자동 알림은 chat_id 로만 간다
+    family_chat_ids: tuple[int, ...] = tuple(int(s) for s in _env("TELEGRAM_FAMILY_CHAT_IDS").split(",") if s.strip())
 
     tz: ZoneInfo = ZoneInfo(_env("TZ", "Asia/Seoul"))
     data_dir: str = _env("DATA_DIR", "/app/data")
@@ -60,6 +62,9 @@ class Config:
     ad5m_host: str = _env("AD5M_HOST")
     ad5m_serial: str = _env("AD5M_SERIAL")
     ad5m_check_code: str = _env("AD5M_CHECK_CODE")
+
+    # 삼성 복합기 (선택) — 주소가 있으면 상태 조회·파일 인쇄
+    mfp_host: str = _env("MFP_HOST")
 
     # 서버 모니터링
     rapl_root: str = _env("RAPL_ROOT", "/host/powercap")

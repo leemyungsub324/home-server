@@ -12,7 +12,7 @@ from telegram import BotCommand, Update
 from telegram.constants import ParseMode
 from telegram.ext import Application, CommandHandler, ContextTypes, filters
 
-from . import export, hoststat, printer, report, weather
+from . import export, hoststat, mfp, printbot, printer, report, weather
 from .config import CFG
 from .google_svc import Google
 from .llm import LLM
@@ -28,15 +28,18 @@ MON = SysMon(os.path.join(CFG.data_dir, "sysmon.sqlite3"), CFG.rapl_root, CFG.da
 GOOGLE = Google(CFG.secrets_dir, CFG.tz)
 LLM_ = LLM(CFG.anthropic_api_key, CFG.llm_model)
 STATE = {"hourly": CFG.hourly_report, "alerts": {}, "seen": set(), "printer": None}  # alerts: key -> 마지막 알림 시각, seen: 한 번만 알릴 키
+ALLOWED = filters.Chat(chat_id=[CFG.chat_id, *CFG.family_chat_ids])
 ONLY_ME = filters.Chat(chat_id=CFG.chat_id)
+OWNER_COMMANDS = {"mail", "today", "week", "hourly"}  # 가족에게는 열지 않는 명령
 
 
 def is_offday(d) -> bool:
     return d.weekday() >= 5 or d in KR_HOLIDAYS
 
 
-async def send(ctx: ContextTypes.DEFAULT_TYPE, text: str, silent: bool = False) -> None:
-    await ctx.bot.send_message(CFG.chat_id, text, parse_mode=ParseMode.HTML,
+async def send(ctx: ContextTypes.DEFAULT_TYPE, text: str, silent: bool = False,
+               chat_id: int | None = None) -> None:  # chat_id 가 없으면 주인에게
+    await ctx.bot.send_message(chat_id or CFG.chat_id, text, parse_mode=ParseMode.HTML,
                                disable_web_page_preview=True, disable_notification=silent)
 
 
@@ -123,7 +126,8 @@ HELP = """🤖 <b>홈봇 명령어</b>
 /status — 서버 상태 (전력·CPU·RAM·컨테이너)
 /power — 24시간 시간대별 전력 그래프
 /disk — 데이터 HDD 상태 (SMART·사용률)
-/printer — 3D 프린터 상태
+/printer — 3D 프린터·복합기 상태
+파일(PDF·JPG·PNG)이나 사진을 보내면 — 복합기 인쇄 (확인 후)
 /weather — 날씨
 /market — 시장 지표·뉴스
 /today — 오늘·7일 일정
@@ -144,43 +148,48 @@ async def cmd_brief(u: Update, c: ContextTypes.DEFAULT_TYPE):
     await u.effective_message.reply_text("브리핑 준비 중… ⏳")
     now = datetime.now(CFG.tz)
     for part in await report.morning_brief(GOOGLE, LLM_, MON, now, is_offday(now.date())):
-        await send(c, part)
+        await send(c, part, chat_id=u.effective_chat.id)
 
 
 async def cmd_status(u: Update, c: ContextTypes.DEFAULT_TYPE):
-    await send(c, await report.server_report(MON, "🖥 <b>현재 서버 상태</b>", power=True))
+    await send(c, await report.server_report(MON, "🖥 <b>현재 서버 상태</b>", power=True), chat_id=u.effective_chat.id)
 
 
 async def cmd_power(u: Update, c: ContextTypes.DEFAULT_TYPE):
-    await send(c, report.power_chart(MON))
+    await send(c, report.power_chart(MON), chat_id=u.effective_chat.id)
 
 
 async def cmd_disk(u: Update, c: ContextTypes.DEFAULT_TYPE):
-    await send(c, hoststat.block(CFG.hostjobs_dir, CFG.data_disk_path, report._bar))
+    await send(c, hoststat.block(CFG.hostjobs_dir, CFG.data_disk_path, report._bar), chat_id=u.effective_chat.id)
 
 
 async def cmd_printer(u: Update, c: ContextTypes.DEFAULT_TYPE):
-    if not printer.enabled():
-        await u.effective_message.reply_text("3D 프린터 설정(AD5M_*)이 .env 에 없어요")
+    blocks = []
+    if printer.enabled():
+        blocks.append(printer.block(await printer.fetch()))
+    if mfp.enabled():
+        blocks.append(await mfp.status_block())
+    if not blocks:
+        await u.effective_message.reply_text("프린터 설정(AD5M_*, MFP_HOST)이 .env 에 없어요")
         return
-    await send(c, printer.block(await printer.fetch()))
+    await send(c, "\n\n".join(blocks), chat_id=u.effective_chat.id)
 
 
 async def cmd_weather(u: Update, c: ContextTypes.DEFAULT_TYPE):
     w = await weather.fetch(CFG.data_go_kr_key, CFG.lat, CFG.lon, CFG.air_station, datetime.now(CFG.tz))
-    await send(c, report.weather_block(w))
+    await send(c, report.weather_block(w), chat_id=u.effective_chat.id)
 
 
 async def cmd_market(u: Update, c: ContextTypes.DEFAULT_TYPE):
-    await send(c, await report.market_and_news(LLM_))
+    await send(c, await report.market_and_news(LLM_), chat_id=u.effective_chat.id)
 
 
 async def cmd_today(u: Update, c: ContextTypes.DEFAULT_TYPE):
-    await send(c, await report.calendar_block(GOOGLE, datetime.now(CFG.tz)))
+    await send(c, await report.calendar_block(GOOGLE, datetime.now(CFG.tz)), chat_id=u.effective_chat.id)
 
 
 async def cmd_mail(u: Update, c: ContextTypes.DEFAULT_TYPE):
-    await send(c, await report.mail_block(GOOGLE, LLM_, datetime.now(CFG.tz)))
+    await send(c, await report.mail_block(GOOGLE, LLM_, datetime.now(CFG.tz)), chat_id=u.effective_chat.id)
 
 
 async def cmd_hourly(u: Update, c: ContextTypes.DEFAULT_TYPE):
@@ -198,7 +207,7 @@ async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE) -> None:
 async def post_init(app: Application) -> None:
     await app.bot.set_my_commands([BotCommand(n, d) for n, d in [
         ("brief", "아침 브리핑"), ("status", "서버 상태"), ("power", "24시간 전력"), ("disk", "HDD 상태"),
-        ("printer", "3D 프린터 상태"),
+        ("printer", "프린터 상태"),
         ("weather", "날씨"), ("market", "시장·뉴스"), ("today", "일정"), ("mail", "간밤 메일"),
         ("hourly", "매시 리포트 on/off"), ("help", "도움말")]])
     if CFG.chat_id:
@@ -219,7 +228,9 @@ def main() -> None:
     for name, fn in [("start", cmd_help), ("help", cmd_help), ("brief", cmd_brief), ("status", cmd_status),
                      ("power", cmd_power), ("disk", cmd_disk), ("printer", cmd_printer), ("weather", cmd_weather), ("market", cmd_market),
                      ("today", cmd_today), ("week", cmd_today), ("mail", cmd_mail), ("hourly", cmd_hourly)]:
-        app.add_handler(CommandHandler(name, fn, filters=ONLY_ME))
+        app.add_handler(CommandHandler(name, fn, filters=ONLY_ME if name in OWNER_COMMANDS else ALLOWED))
+    if mfp.enabled():
+        printbot.register(app, ALLOWED)
     app.add_error_handler(on_error)
 
     jq = app.job_queue
